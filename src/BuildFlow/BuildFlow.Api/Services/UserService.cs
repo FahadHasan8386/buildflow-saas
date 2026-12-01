@@ -29,11 +29,11 @@ namespace BuildFlow.Api.Services
 
             var response = new UserProfileResponse
             {
-                Id = userId,
+                Id = user.Id,
                 FirstName = user.FirstName,
                 LastName = user.LastName,
                 Email = user.Email,
-                CreatedAt = DateTime.UtcNow 
+                CreatedAt = user.CreatedAt
             };
 
             return ApiResponse<UserProfileResponse>.SuccessResponse("Profile retrieved.", response);
@@ -49,7 +49,7 @@ namespace BuildFlow.Api.Services
 
             user.FirstName = request.FirstName.Trim();
             user.LastName = request.LastName.Trim();
-            user.Email = request.Email.Trim();
+            user.ModifiedBy = userId.ToString();
 
             await _userRepository.UpdateAsync(user);
 
@@ -73,21 +73,6 @@ namespace BuildFlow.Api.Services
             await _userRepository.UpdatePasswordAsync(userId, newHash);
 
             return ApiResponse<string>.SuccessResponse("Password updated successfully.");
-        }
-
-        public Task<ApiResponse<UserProfileResponse>> GetProfiileAsync(long userId)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task<ApiResponse<UserProfileResponse>> UpdateProfileAsync(long userId, UserProfileRequest request)
-        {
-            throw new NotImplementedException();
-        }
-
-        Task<ApiResponse<bool>> IUserService.ChangePasswordAsync(long userId, ChangePasswordRequest request)
-        {
-            throw new NotImplementedException();
         }
     }
 

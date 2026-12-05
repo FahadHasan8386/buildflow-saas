@@ -13,4 +13,4 @@ namespace BuildFlow.Api.Interfaces.Repositories
         Task SoftDeleteAsync(long projectId, string? modifiedBy = null);
     }
 }
-}
+

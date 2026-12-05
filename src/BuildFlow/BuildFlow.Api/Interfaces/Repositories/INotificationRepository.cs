@@ -1,4 +1,5 @@
 ﻿using BuildFlow.Domain.Entities;
+using BuildFlow.Shared.Response;
 
 namespace BuildFlow.Api.Interfaces.Repositories
 {

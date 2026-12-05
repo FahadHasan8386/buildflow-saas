@@ -10,7 +10,7 @@ namespace BuildFlow.Api.Interfaces.Repositories
 
         Task<bool> ExistsByEmailAsync(string email);
 
-
+        Task<(IEnumerable<User> Items, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, string? searchTerm = null);
         Task<long> CreateAsync(User user);
 
         Task UpdateAsync(User user);

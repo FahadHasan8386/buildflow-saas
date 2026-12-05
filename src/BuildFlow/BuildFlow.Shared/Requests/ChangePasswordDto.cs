@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace BuildFlow.Shared.Requests
 {
-    public class ChangePasswordRequest
+    public class ChangePasswordDto
     {
         [Required(ErrorMessage = "Current password is required")]
         public string CurrentPassword { get; set; } = string.Empty;

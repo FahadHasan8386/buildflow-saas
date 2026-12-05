@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace BuildFlow.Shared.Requests
 {
-    public class CreateTenantRequest
+    public class CreateTenantDto
     {
         [Required(ErrorMessage = "Workspace name is required")]
         public string Name { get; set; } = string.Empty;

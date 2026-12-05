@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace BuildFlow.Shared.Requests
 {
-    public class RefreshTokenRequest
+    public class RefreshTokenDto
     {
         public string RefreshToken { get; set; } = string.Empty;
     }

@@ -16,7 +16,7 @@ namespace BuildFlow.Api.Controllers
         }
 
         [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] RegisterRequest request)
+        public async Task<IActionResult> Register([FromBody] RegisterDto request)
         {
             var result = await _authService.RegisterAsync(request);
             return result.Success ? Ok(result) : BadRequest(result);
@@ -32,7 +32,7 @@ namespace BuildFlow.Api.Controllers
         }
 
         [HttpPost("refresh-token")]
-        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequest request)
+        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenDto request)
         {
             var user = Request.Headers.UserAgent.ToString();
             var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -42,7 +42,7 @@ namespace BuildFlow.Api.Controllers
 
         [Authorize]
         [HttpPost("logout")]
-        public async Task<IActionResult> Logout([FromBody] RefreshTokenRequest request)
+        public async Task<IActionResult> Logout([FromBody] RefreshTokenDto request)
         {
             var result = await _authService.LogoutAsync(request.RefreshToken);
             return Ok(result);

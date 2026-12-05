@@ -38,7 +38,7 @@ namespace BuildFlow.Api.Services
         }
 
 
-        public async Task<ApiResponse<string>> RegisterAsync(RegisterRequest request)
+        public async Task<ApiResponse<string>> RegisterAsync(RegisterDto request)
         {
             var email = request.Email.Trim().ToLowerInvariant();
             if(await _userRepository.ExistsByEmailAsync(email))

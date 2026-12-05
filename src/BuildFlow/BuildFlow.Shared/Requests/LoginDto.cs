@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace BuildFlow.Shared.Requests
 {
-    public class LoginRequest
+    public class LoginDto
     {
         [Required(ErrorMessage = "Email is required")]
         [EmailAddress(ErrorMessage = "Invalid email format")]

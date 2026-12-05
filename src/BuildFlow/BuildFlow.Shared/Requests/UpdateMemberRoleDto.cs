@@ -6,8 +6,8 @@ using System.Threading.Tasks;
 
 namespace BuildFlow.Shared.Requests
 {
-    public class RefreshTokenRequest
+    public class UpdateMemberRoleDto
     {
-        public string RefreshToken { get; set; } = string.Empty;
+        public long RoleId { get; set; }
     }
 }

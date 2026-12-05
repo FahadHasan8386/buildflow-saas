@@ -24,14 +24,14 @@ namespace BuildFlow.Api.Controllers
         }
 
         [HttpPut("me")]
-        public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request)
+        public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileDto request)
         {
             var result = await _userService.UpdateProfileAsync(User.GetUserId(), request);
             return result.Success ? Ok(result) : BadRequest(result);
         }
 
         [HttpPost("change-password")]
-        public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+        public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto request)
         {
             var result = await _userService.ChangePasswordAsync(User.GetUserId(), request);
             return result.Success ? Ok(result) : BadRequest(result);

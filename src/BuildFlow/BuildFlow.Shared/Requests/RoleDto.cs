@@ -7,12 +7,10 @@ using System.Threading.Tasks;
 
 namespace BuildFlow.Shared.Requests
 {
-    public class UpdateTenantRequest
+    public class RoleDto
     {
-        [Required(ErrorMessage = "Workspace name is required")]
+        [Required(ErrorMessage = "Role name is required")]
         public string Name { get; set; } = string.Empty;
-
-        [Required(ErrorMessage = "Slug is required")]
-        public string Slug { get; set; } = string.Empty;
+        public string? Description { get; set; }
     }
 }

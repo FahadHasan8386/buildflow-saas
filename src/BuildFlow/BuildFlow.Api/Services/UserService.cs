@@ -39,7 +39,7 @@ namespace BuildFlow.Api.Services
             return ApiResponse<UserProfileResponse>.SuccessResponse("Profile retrieved.", response);
         }
 
-        public async Task<ApiResponse<UserProfileResponse>> UpdateProfileAsync(long userId, UpdateProfileRequest request)
+        public async Task<ApiResponse<UserProfileResponse>> UpdateProfileAsync(long userId, UpdateProfileDto request)
         {
             var user = await _userRepository.GetByIdAsync(userId);
             if (user is null)
@@ -56,7 +56,7 @@ namespace BuildFlow.Api.Services
             return await GetProfileAsync(userId);
         }
 
-        public async Task<ApiResponse<string>> ChangePasswordAsync(long userId, ChangePasswordRequest request)
+        public async Task<ApiResponse<string>> ChangePasswordAsync(long userId, ChangePasswordDto request)
         {
             var user = await _userRepository.GetByIdAsync(userId);
             if (user is null)

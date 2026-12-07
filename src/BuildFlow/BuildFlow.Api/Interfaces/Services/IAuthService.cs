@@ -6,7 +6,7 @@ namespace BuildFlow.Api.Interfaces.Services
     public interface IAuthService
     {
         Task<ApiResponse<string>> RegisterAsync(RegisterDto request);
-        Task<ApiResponse<AuthResponse>> LoginAsync(LoginRequest request, string? deviceInfo = null, string? ipAddress = null);
+        Task<ApiResponse<AuthResponse>> LoginAsync(LoginDto request, string? deviceInfo = null, string? ipAddress = null);
         Task<ApiResponse<AuthResponse>> RefreshTokenAsync(string refreshToken, string? deviceInfo = null, string? ipAddress = null);
         Task<ApiResponse<string>> LogoutAsync(string refreshToken);
         Task<ApiResponse<IEnumerable<AuthSessionResponse>>> GetActiveSessionsAsync(long userId, long currentSessionId);

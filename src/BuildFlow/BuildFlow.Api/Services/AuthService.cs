@@ -62,7 +62,7 @@ namespace BuildFlow.Api.Services
             return ApiResponse<string>.SuccessResponse("User registered successfully.");
         }
 
-        public async Task<ApiResponse<AuthResponse>> LoginAsync(LoginRequest request , string? deviceInfo = null ,string? ipAddress = null)
+        public async Task<ApiResponse<AuthResponse>> LoginAsync(LoginDto request , string? deviceInfo = null ,string? ipAddress = null)
         {
             var email = request.Email.Trim().ToLowerInvariant();
             var user = await _userRepository.GetByEmailAsync(email);

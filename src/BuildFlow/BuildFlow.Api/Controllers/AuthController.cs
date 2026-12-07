@@ -2,10 +2,13 @@
 using BuildFlow.Api.Interfaces.Services;
 using BuildFlow.Shared.Requests;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BuildFlow.Api.Controllers
 {
+    [ApiController]
+    [Route("api/[controller]")]
     public class AuthController : ControllerBase
     {
         private readonly IAuthService _authService;
@@ -23,20 +26,20 @@ namespace BuildFlow.Api.Controllers
         }
 
         [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginRequest request)
+        public async Task<IActionResult> Login([FromBody] LoginDto request)
         {
-            var user = Request.Headers.UserAgent.ToString();
+            var userAgent = Request.Headers.UserAgent.ToString();
             var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
-            var result = await _authService.LoginAsync(request, user, ipAddress);
+            var result = await _authService.LoginAsync(request, userAgent, ipAddress);
             return result.Success ? Ok(result) : Unauthorized(result);
         }
 
         [HttpPost("refresh-token")]
         public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenDto request)
         {
-            var user = Request.Headers.UserAgent.ToString();
+            var userAgent = Request.Headers.UserAgent.ToString();
             var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
-            var result = await _authService.RefreshTokenAsync(request.RefreshToken, user, ipAddress);
+            var result = await _authService.RefreshTokenAsync(request.RefreshToken, userAgent, ipAddress);
             return result.Success ? Ok(result) : Unauthorized(result);
         }
 
@@ -71,7 +74,5 @@ namespace BuildFlow.Api.Controllers
             var result = await _authService.RevokeAllOtherSessionsAsync(User.GetUserId(), User.GetSessionId());
             return Ok(result);
         }
-
-
     }
 }

@@ -1,10 +1,14 @@
 ﻿using BuildFlow.Api.Extensions;
 using BuildFlow.Api.Interfaces.Services;
 using BuildFlow.Shared.Requests;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BuildFlow.Api.Controllers
 {
+    [Authorize]
+    [ApiController]
+    [Route("api/[controller]")]
     public class TenantsController : ControllerBase
     {
         private readonly ITenantService _tenantService;

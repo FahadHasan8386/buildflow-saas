@@ -22,7 +22,7 @@
                 @if (WorkspaceState.UserTenants.Any())
                 {
                     <select class="form-select form-select-sm bg-dark text-white border-secondary"
-                            value="@WorkspaceState.CurrentTanant?.Id"
+                            value="@WorkspaceState.CurrentTenant?.Id"
                             @onchange="OnWorkspaceChanged">
                         @foreach (var tenant in WorkspaceState.UserTenants)
                         {
@@ -186,7 +186,7 @@
             var res = await TenantService.GetMyTenantsAsync();
             if (res.Success && res.Data is not null)
             {
-                await WorkspaceState.SetTenantsAsync(res.Data);
+                await WorkspaceState.SetTenantAsync(res.Data);
             }
         }
 

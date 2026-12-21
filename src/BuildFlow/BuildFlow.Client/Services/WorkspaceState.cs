@@ -6,7 +6,7 @@ namespace BuildFlow.Client.Services
     public class WorkspaceState
     {
         private readonly ILocalStorageService _localStorage;
-        public TenantResponse? CurrentTanant { get; private set; }
+        public TenantResponse? CurrentTenant { get; private set; }
         public List<TenantResponse> UserTenants { get; private set; } = new List<TenantResponse>();
 
         public event Action? OnChange;
@@ -21,28 +21,28 @@ namespace BuildFlow.Client.Services
             UserTenants = tenants.ToList();
             var savedTenantId = await _localStorage.GetItemAsync<long?>("CurrentTenantId");
 
-            CurrentTanant = UserTenants.FirstOrDefault(t => t.Id == savedTenantId) ?? UserTenants.FirstOrDefault();
+            CurrentTenant = UserTenants.FirstOrDefault(t => t.Id == savedTenantId) ?? UserTenants.FirstOrDefault();
 
-            if(CurrentTanant is not null)
+            if(CurrentTenant is not null)
             {
-                await _localStorage.SetItemAsync("activeTenantId", CurrentTanant.Id);
+                await _localStorage.SetItemAsync("activeTenantId", CurrentTenant.Id);
             }
             NotifyStateChanged();
         }
 
-        public async Task SeloctTenantAsync(TenantResponse tenant)
+        public async Task SelectTenantAsync(TenantResponse tenant)
         {
-            CurrentTanant = tenant;
-            if (CurrentTanant is not null)
+            CurrentTenant = tenant;
+            if (CurrentTenant is not null)
             {
-                await _localStorage.SetItemAsync("activeTenantId", CurrentTanant.Id);
+                await _localStorage.SetItemAsync("activeTenantId", CurrentTenant.Id);
             }
             NotifyStateChanged();
         }
 
         public void Clear()
         {
-            CurrentTanant = null;
+            CurrentTenant = null;
             UserTenants.Clear();
             NotifyStateChanged();
         }

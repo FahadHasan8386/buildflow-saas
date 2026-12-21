@@ -1,16 +1,277 @@
 ﻿@inherits LayoutComponentBase
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+@implements IDisposable
+@inject WorkspaceState WorkspaceState
+@inject ITenantClientService TenantService
+@inject IInvitationClientService InvitationService
+@inject INotificationClientService NotificationService
+@inject IAuthClientService AuthService
+@inject NavigationManager Navigation
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar -->
+        <nav class="col-md-3 col-lg-2 d-md-block sidebar p-3">
+            <div class="d-flex align-items-center mb-4 px-2">
+                <i class="bi bi-layers-fill fs-4 text-info me-2"></i>
+                <span class="fs-5 fw-bold tracking-tight">BuildFlow</span>
+            </div>
 
-        <article class="content px-4">
+            <!-- Workspace Switcher -->
+            <div class="mb-4">
+                <label class="form-label text-uppercase small text-secondary fw-bold px-2">Workspace</label>
+                @if (WorkspaceState.UserTenants.Any())
+                {
+                    <select class="form-select form-select-sm bg-dark text-white border-secondary"
+                            value="@WorkspaceState.CurrentTenant?.Id"
+                            @onchange="OnWorkspaceChanged">
+                        @foreach (var tenant in WorkspaceState.UserTenants)
+                        {
+                            <option value="@tenant.Id">@tenant.Name (@tenant.RoleName)</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <div class="px-2 small text-warning">No workspace yet</div>
+                }
+            </div>
+
+            <ul class="nav flex-column">
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                        <i class="bi bi-speedometer2 me-2"></i> Dashboard
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="projects">
+                        <i class="bi bi-kanban me-2"></i> Projects & Tasks
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="workspaces">
+                        <i class="bi bi-building me-2"></i> Workspaces
+                        @if (_pendingInviteCount > 0)
+                        {
+                            <span class="badge bg-warning text-dark ms-1">@_pendingInviteCount</span>
+                        }
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="members">
+                        <i class="bi bi-people me-2"></i> Team & Invites
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="roles">
+                        <i class="bi bi-shield-lock me-2"></i> Roles & Access
+                    </NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="notifications">
+                        <i class="bi bi-bell me-2"></i> Notifications
+                        @if (_unreadNotificationCount > 0)
+                        {
+                            <span class="badge bg-danger ms-1">@_unreadNotificationCount</span>
+                        }
+                    </NavLink>
+                </li>
+                <li class="nav-item mt-3 pt-3 border-top border-secondary">
+                    <NavLink class="nav-link" href="profile">
+                        <i class="bi bi-person-gear me-2"></i> Profile & Security
+                    </NavLink>
+                </li>
+            </ul>
+
+        </nav>
+
+        <!-- Main Content -->
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4">
+            <div class="d-flex justify-content-between align-items-center pb-3 mb-4 border-bottom">
+                <div>
+                    @if (WorkspaceState.CurrentTenant is not null)
+                    {
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">
+                            <i class="bi bi-building me-1"></i> @WorkspaceState.CurrentTenant.Name
+                            <span class="ms-1 badge bg-primary">@WorkspaceState.CurrentTenant.RoleName</span>
+                        </span>
+                    }
+                </div>
+
+                <AuthorizeView>
+                    <Authorized>
+                        <div class="d-flex align-items-center gap-3">
+                            <!-- Notification Bell Dropdown -->
+                            <div class="position-relative">
+                                <button class="btn btn-light btn-sm position-relative border" @onclick="ToggleNotificationDropdown">
+                                    <i class="bi bi-bell fs-6"></i>
+                                    @if (_unreadNotificationCount > 0)
+                                    {
+                                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                            @_unreadNotificationCount
+                                        </span>
+                                    }
+                                </button>
+
+                                @if (_showNotifications)
+                                {
+                                    <div class="card shadow-lg position-absolute end-0 mt-2 p-0" style="width: 340px; z-index: 1050;">
+                                        <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+                                            <span class="fw-bold small">Notifications</span>
+                                            @if (_unreadNotificationCount > 0)
+                                            {
+                                                <button class="btn btn-link btn-sm p-0 text-decoration-none small" @onclick="HandleMarkAllRead">
+                                                    Mark all read
+                                                </button>
+                                            }
+                                        </div>
+                                        <div class="list-group list-group-flush" style="max-height: 320px; overflow-y: auto;">
+                                            @if (!_recentNotifications.Any())
+                                            {
+                                                <div class="p-3 text-center text-muted small">No notifications yet.</div>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var n in _recentNotifications)
+                                                {
+                                                    <button type="button"
+                                                            class="list-group-item list-group-item-action py-2 @(n.IsRead ? "" : "bg-primary-subtle")"
+                                                            @onclick="() => HandleNotificationClick(n)">
+                                                        <div class="d-flex justify-content-between">
+                                                            <strong class="small">@n.Title</strong>
+                                                            <small class="text-muted" style="font-size: 0.7rem;">@n.CreatedAt.ToString("MMM dd, HH:mm")</small>
+                                                        </div>
+                                                        <div class="small text-secondary text-truncate">@n.Message</div>
+                                                    </button>
+                                                }
+                                            }
+                                        </div>
+                                        <div class="card-footer bg-light text-center py-2">
+                                            <a href="/notifications" class="small text-decoration-none fw-semibold" @onclick="() => _showNotifications = false">
+                                                View All Notifications →
+                                            </a>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+
+                            <a href="/profile" class="text-decoration-none text-muted small">
+                                <i class="bi bi-person-circle me-1"></i>
+                                @context.User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
+                            </a>
+                            <button class="btn btn-outline-danger btn-sm" @onclick="HandleLogout">
+                                <i class="bi bi-box-arrow-right me-1"></i> Logout
+                            </button>
+                        </div>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+
             @Body
-        </article>
-    </main>
+        </main>
+    </div>
 </div>
+
+@code {
+    private int _pendingInviteCount;
+    private int _unreadNotificationCount;
+    private bool _showNotifications;
+    private List<NotificationResponse> _recentNotifications = new();
+    private System.Threading.Timer? _pollingTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        WorkspaceState.OnChange += StateHasChanged;
+        if (!WorkspaceState.UserTenants.Any())
+        {
+            var res = await TenantService.GetMyTenantsAsync();
+            if (res.Success && res.Data is not null)
+            {
+                await WorkspaceState.SetTenantAsync(res.Data);
+            }
+        }
+
+        await RefreshBadgesAsync();
+
+        // Poll every 25 seconds for new notifications & invitations
+        _pollingTimer = new System.Threading.Timer(async _ =>
+        {
+            await RefreshBadgesAsync();
+            await InvokeAsync(StateHasChanged);
+        }, null, TimeSpan.FromSeconds(25), TimeSpan.FromSeconds(25));
+    }
+
+    private async Task RefreshBadgesAsync()
+    {
+        try
+        {
+            var invitesRes = await InvitationService.GetMyPendingInvitationsAsync();
+            if (invitesRes.Success && invitesRes.Data is not null)
+                _pendingInviteCount = invitesRes.Data.Count();
+
+            var notifCountRes = await NotificationService.GetUnreadCountAsync();
+            if (notifCountRes.Success)
+                _unreadNotificationCount = notifCountRes.Data;
+        }
+        catch { }
+    }
+
+    private async Task ToggleNotificationDropdown()
+    {
+        _showNotifications = !_showNotifications;
+        if (_showNotifications)
+        {
+            var res = await NotificationService.GetMyNotificationsAsync(8);
+            if (res.Success && res.Data is not null)
+            {
+                _recentNotifications = res.Data.ToList();
+            }
+        }
+    }
+
+    private async Task HandleNotificationClick(NotificationResponse notification)
+    {
+        if (!notification.IsRead)
+        {
+            await NotificationService.MarkAsReadAsync(notification.Id);
+            notification.IsRead = true;
+            _unreadNotificationCount = Math.Max(0, _unreadNotificationCount - 1);
+        }
+
+        _showNotifications = false;
+        if (!string.IsNullOrWhiteSpace(notification.ActionUrl))
+        {
+            Navigation.NavigateTo(notification.ActionUrl);
+        }
+    }
+
+    private async Task HandleMarkAllRead()
+    {
+        await NotificationService.MarkAllAsReadAsync();
+        _unreadNotificationCount = 0;
+        foreach (var n in _recentNotifications) n.IsRead = true;
+    }
+
+    private async Task OnWorkspaceChanged(ChangeEventArgs e)
+    {
+        if (long.TryParse(e.Value?.ToString(), out var tenantId))
+        {
+            var selected = WorkspaceState.UserTenants.FirstOrDefault(t => t.Id == tenantId);
+            if (selected is not null)
+            {
+                await WorkspaceState.SelectTenantAsync(selected);
+            }
+        }
+    }
+
+    private async Task HandleLogout()
+    {
+        await AuthService.LogoutAsync();
+        Navigation.NavigateTo("/login");
+    }
+
+    public void Dispose()
+    {
+        WorkspaceState.OnChange -= StateHasChanged;
+        _pollingTimer?.Dispose();
+    }
+}

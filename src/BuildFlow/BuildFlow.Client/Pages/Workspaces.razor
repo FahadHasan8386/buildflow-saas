@@ -1,0 +1,208 @@
+@page "/workspaces"
+@attribute [Authorize]
+@inject ITenantClientService TenantService
+@inject IInvitationClientService InvitationService
+@inject WorkspaceState WorkspaceState
+
+<PageTitle>Workspaces - BuildFlow</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="fw-bold mb-0">My Workspaces</h4>
+</div>
+
+@if (!string.IsNullOrEmpty(_alertMessage))
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success") py-2">@_alertMessage</div>
+}
+
+<!-- Pending Workspace Invitations for Current User -->
+@if (_pendingInvitations.Any())
+{
+    <div class="card p-4 mb-4 border-start border-warning border-4">
+        <h6 class="fw-bold text-warning-emphasis mb-3">
+            <i class="bi bi-envelope-open me-2"></i> Pending Workspace Invitations (@_pendingInvitations.Count)
+        </h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Workspace</th>
+                        <th>Role</th>
+                        <th>Invited By</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var invite in _pendingInvitations)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@invite.TenantName</td>
+                            <td><span class="badge bg-info-subtle text-info">@invite.RoleName</span></td>
+                            <td class="text-muted small">@invite.InvitedByName</td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-success me-1" @onclick="() => HandleAcceptInvite(invite.Token)">Accept</button>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => HandleDeclineInvite(invite.Token)">Decline</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="row g-4">
+    <!-- Create New Workspace -->
+    <div class="col-md-4">
+        <div class="card p-4">
+            <h6 class="fw-bold mb-3">Create New Workspace</h6>
+            <EditForm Model="_createModel" OnValidSubmit="HandleCreateTenant">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Workspace Name</label>
+                    <InputText @bind-Value="_createModel.Name" class="form-control" placeholder="Acme Corp" />
+                    <ValidationMessage For="@(() => _createModel.Name)" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Slug (Optional)</label>
+                    <InputText @bind-Value="_createModel.Slug" class="form-control" placeholder="acme-corp" />
+                </div>
+                <button type="submit" class="btn btn-primary w-100" disabled="@_isBusy">
+                    <i class="bi bi-plus-circle me-1"></i> Create Workspace
+                </button>
+            </EditForm>
+        </div>
+    </div>
+
+    <!-- Workspace List -->
+    <div class="col-md-8">
+        <div class="card p-4">
+            <h6 class="fw-bold mb-3">Joined Workspaces</h6>
+            @if (!WorkspaceState.UserTenants.Any())
+            {
+                <p class="text-muted small">You haven't joined or created any workspace yet.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Name</th>
+                                <th>Slug</th>
+                                <th>Your Role</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var tenant in WorkspaceState.UserTenants)
+                            {
+                                var isCurrent = WorkspaceState.CurrentTenant?.Id == tenant.Id;
+                                <tr>
+                                    <td class="fw-semibold">
+                                        @tenant.Name
+                                        @if (isCurrent)
+                                        {
+                                            <span class="badge bg-success ms-1">Active</span>
+                                        }
+                                    </td>
+                                    <td class="text-muted small">/@tenant.Slug</td>
+                                    <td><span class="badge bg-secondary">@tenant.RoleName</span></td>
+                                    <td class="text-end">
+                                        @if (!isCurrent)
+                                        {
+                                            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => WorkspaceState.SelectTenantAsync(tenant)">
+                                                Switch
+                                            </button>
+                                        }
+                                        @if (tenant.RoleName == "Owner")
+                                        {
+                                            <button class="btn btn-sm btn-outline-danger" @onclick="() => HandleDeleteTenant(tenant.Id)">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private CreateTenantRequest _createModel = new();
+    private List<InvitationResponse> _pendingInvitations = new();
+    private string? _alertMessage;
+    private bool _isError;
+    private bool _isBusy;
+
+    protected override async Task OnInitializedAsync() => await LoadInvitationsAsync();
+
+    private async Task LoadInvitationsAsync()
+    {
+        var invRes = await InvitationService.GetMyPendingInvitationsAsync();
+        if (invRes.Success && invRes.Data is not null)
+        {
+            _pendingInvitations = invRes.Data.ToList();
+        }
+    }
+
+    private async Task HandleAcceptInvite(string token)
+    {
+        var res = await InvitationService.AcceptInvitationAsync(token);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+        await LoadInvitationsAsync();
+        await ReloadTenantsAsync();
+    }
+
+    private async Task HandleDeclineInvite(string token)
+    {
+        var res = await InvitationService.DeclineInvitationAsync(token);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+        await LoadInvitationsAsync();
+    }
+
+    private async Task HandleCreateTenant()
+    {
+        _isBusy = true;
+        _alertMessage = null;
+
+        var result = await TenantService.CreateTenantAsync(_createModel);
+        if (result.Success)
+        {
+            _createModel = new();
+            _isError = false;
+            _alertMessage = result.Message;
+            await ReloadTenantsAsync();
+        }
+        else
+        {
+            _isError = true;
+            _alertMessage = result.Message;
+        }
+
+        _isBusy = false;
+    }
+
+    private async Task HandleDeleteTenant(long tenantId)
+    {
+        var result = await TenantService.DeleteTenantAsync(tenantId);
+        _isError = !result.Success;
+        _alertMessage = result.Message;
+        if (result.Success) await ReloadTenantsAsync();
+    }
+
+    private async Task ReloadTenantsAsync()
+    {
+        var res = await TenantService.GetMyTenantsAsync();
+        if (res.Success && res.Data is not null)
+        {
+            await WorkspaceState.SetTenantsAsync(res.Data);
+        }
+    }
+}

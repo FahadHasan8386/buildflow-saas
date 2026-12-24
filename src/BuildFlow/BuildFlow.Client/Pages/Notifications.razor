@@ -1,0 +1,137 @@
+@page "/notifications"
+@attribute [Authorize]
+@inject INotificationClientService NotificationService
+@inject NavigationManager Navigation
+
+<PageTitle>Notifications - BuildFlow</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="fw-bold mb-0">Notifications</h4>
+        <small class="text-muted">Stay updated on workspace invitations, task assignments, and role changes.</small>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary btn-sm" @onclick="LoadNotificationsAsync">
+            <i class="bi bi-arrow-clockwise me-1"></i> Refresh
+        </button>
+        @if (_notifications.Any(n => !n.IsRead))
+        {
+            <button class="btn btn-primary btn-sm" @onclick="HandleMarkAllRead">
+                <i class="bi bi-check2-all me-1"></i> Mark All as Read
+            </button>
+        }
+    </div>
+</div>
+
+<div class="card p-0 overflow-hidden">
+    @if (!_notifications.Any())
+    {
+        <div class="p-5 text-center text-muted">
+            <i class="bi bi-bell-slash fs-1 d-block mb-2"></i>
+            <p class="mb-0">You're all caught up! No notifications to display.</p>
+        </div>
+    }
+    else
+    {
+        <div class="list-group list-group-flush">
+            @foreach (var item in _notifications)
+            {
+                <div class="list-group-item d-flex justify-content-between align-items-start py-3 @(item.IsRead ? "" : "bg-primary-subtle")">
+                    <div class="d-flex gap-3">
+                        <div class="mt-1">
+                            <i class="bi @GetTypeIcon(item.Type) fs-4 text-primary"></i>
+                        </div>
+                        <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-bold">@item.Title</span>
+                                @if (!string.IsNullOrEmpty(item.TenantName))
+                                {
+                                    <span class="badge bg-secondary-subtle text-secondary">@item.TenantName</span>
+                                }
+                                @if (!item.IsRead)
+                                {
+                                    <span class="badge bg-primary">New</span>
+                                }
+                            </div>
+                            <p class="mb-1 text-secondary small">@item.Message</p>
+                            <small class="text-muted">@item.CreatedAt.ToString("MMM dd, yyyy • hh:mm tt")</small>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        @if (!string.IsNullOrWhiteSpace(item.ActionUrl))
+                        {
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenAction(item)">
+                                Open
+                            </button>
+                        }
+                        @if (!item.IsRead)
+                        {
+                            <button class="btn btn-sm btn-outline-success" title="Mark as Read" @onclick="() => HandleMarkRead(item)">
+                                <i class="bi bi-check2"></i>
+                            </button>
+                        }
+                        <button class="btn btn-sm btn-outline-danger" title="Delete" @onclick="() => HandleDelete(item.Id)">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<NotificationResponse> _notifications = new();
+
+    protected override async Task OnInitializedAsync() => await LoadNotificationsAsync();
+
+    private async Task LoadNotificationsAsync()
+    {
+        var res = await NotificationService.GetMyNotificationsAsync(50);
+        if (res.Success && res.Data is not null)
+        {
+            _notifications = res.Data.ToList();
+        }
+    }
+
+    private async Task HandleMarkRead(NotificationResponse item)
+    {
+        await NotificationService.MarkAsReadAsync(item.Id);
+        item.IsRead = true;
+    }
+
+    private async Task HandleMarkAllRead()
+    {
+        await NotificationService.MarkAllAsReadAsync();
+        foreach (var n in _notifications) n.IsRead = true;
+    }
+
+    private async Task HandleDelete(long id)
+    {
+        await NotificationService.DeleteAsync(id);
+        _notifications.RemoveAll(n => n.Id == id);
+    }
+
+    private async Task OpenAction(NotificationResponse item)
+    {
+        if (!item.IsRead)
+        {
+            await NotificationService.MarkAsReadAsync(item.Id);
+            item.IsRead = true;
+        }
+        if (!string.IsNullOrWhiteSpace(item.ActionUrl))
+        {
+            Navigation.NavigateTo(item.ActionUrl);
+        }
+    }
+
+    private static string GetTypeIcon(string type) => type switch
+    {
+        "Invitation" => "bi-envelope-paper-fill",
+        "TaskAssigned" => "bi-kanban-fill",
+        "MemberJoined" => "bi-person-check-fill",
+        "RoleUpdated" => "bi-shield-check",
+        _ => "bi-bell-fill"
+    };
+}

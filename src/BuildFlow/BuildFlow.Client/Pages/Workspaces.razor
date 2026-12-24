@@ -133,7 +133,7 @@
 </div>
 
 @code {
-    private CreateTenantRequest _createModel = new();
+    private CreateTenantDto _createModel = new();
     private List<InvitationResponse> _pendingInvitations = new();
     private string? _alertMessage;
     private bool _isError;
@@ -202,7 +202,7 @@
         var res = await TenantService.GetMyTenantsAsync();
         if (res.Success && res.Data is not null)
         {
-            await WorkspaceState.SetTenantsAsync(res.Data);
+            await WorkspaceState.SetTenantAsync(res.Data);
         }
     }
 }

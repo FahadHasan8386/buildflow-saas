@@ -1,5 +1,124 @@
-﻿<h3>Dashboard</h3>
+﻿@page "/"
+@attribute [Authorize]
+@implements IDisposable
+@inject WorkspaceState WorkspaceState
+@inject IMemberClientService MemberService
+@inject IRoleClientService RoleService
+@inject IProjectClientService ProjectService
+
+<PageTitle>Dashboard - BuildFlow</PageTitle>
+
+<h4 class="fw-bold mb-4">Dashboard</h4>
+
+@if (WorkspaceState.CurrentTenant is null)
+{
+    <div class="card p-5 text-center">
+        <i class="bi bi-building-add fs-1 text-primary mb-3"></i>
+        <h5>No Workspace Selected</h5>
+        <p class="text-muted">Create your first workspace or accept a pending invitation to get started.</p>
+        <div>
+            <a href="/workspaces" class="btn btn-primary">Manage Workspaces</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-4 mb-4">
+        <div class="col-md-3">
+            <div class="card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted small mb-1">Active Workspace</p>
+                        <h5 class="fw-bold mb-0">@WorkspaceState.CurrentTenant.Name</h5>
+                        <small class="text-secondary">Role: @WorkspaceState.CurrentTenant.RoleName</small>
+                    </div>
+                    <div class="bg-primary-subtle text-primary p-3 rounded">
+                        <i class="bi bi-building fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted small mb-1">Projects</p>
+                        <h5 class="fw-bold mb-0">@_projectCount</h5>
+                        <small class="text-primary"><a href="/projects" class="text-decoration-none">Open board →</a></small>
+                    </div>
+                    <div class="bg-warning-subtle text-warning p-3 rounded">
+                        <i class="bi bi-kanban fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted small mb-1">Team Members</p>
+                        <h5 class="fw-bold mb-0">@_memberCount</h5>
+                        <small class="text-success">Active workspace users</small>
+                    </div>
+                    <div class="bg-success-subtle text-success p-3 rounded">
+                        <i class="bi bi-people fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <p class="text-muted small mb-1">Roles</p>
+                        <h5 class="fw-bold mb-0">@_roleCount</h5>
+                        <small class="text-info">System & Custom</small>
+                    </div>
+                    <div class="bg-info-subtle text-info p-3 rounded">
+                        <i class="bi bi-shield-check fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
 
 @code {
+    private int _memberCount;
+    private int _roleCount;
+    private int _projectCount;
+    private long? _loadedTenantId;
 
+    protected override async Task OnInitializedAsync()
+    {
+        WorkspaceState.OnChange += OnWorkspaceChanged;
+        await LoadStatsAsync();
+    }
+
+    private async void OnWorkspaceChanged()
+    {
+        await LoadStatsAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadStatsAsync()
+    {
+        if (WorkspaceState.CurrentTenant is null || _loadedTenantId == WorkspaceState.CurrentTenant.Id)
+            return;
+
+        _loadedTenantId = WorkspaceState.CurrentTenant.Id;
+        var membersRes = await MemberService.GetMembersAsync(_loadedTenantId.Value, 1, 1);
+        if (membersRes.Success && membersRes.Data is not null) _memberCount = membersRes.Data.TotalCount;
+
+        var rolesRes = await RoleService.GetRolesAsync(_loadedTenantId.Value);
+        if (rolesRes.Success && rolesRes.Data is not null) _roleCount = rolesRes.Data.Count();
+
+        var projectsRes = await ProjectService.GetProjectsAsync(_loadedTenantId.Value);
+        if (projectsRes.Success && projectsRes.Data is not null) _projectCount = projectsRes.Data.Count();
+    }
+
+    public void Dispose() => WorkspaceState.OnChange -= OnWorkspaceChanged;
 }

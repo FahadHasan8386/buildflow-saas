@@ -1,5 +1,279 @@
-﻿<h3>Member</h3>
+﻿@page "/members"
+@attribute [Authorize]
+@implements IDisposable
+@inject WorkspaceState WorkspaceState
+@inject IMemberClientService MemberService
+@inject IRoleClientService RoleService
+@inject IInvitationClientService InvitationService
+
+<PageTitle>Team & Invitations - BuildFlow</PageTitle>
+
+<h4 class="fw-bold mb-4">Team Members & Invitations</h4>
+
+@if (WorkspaceState.CurrentTenant is null)
+{
+    <div class="alert alert-warning">Please select or create a workspace first.</div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(_alertMessage))
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success") py-2">@_alertMessage</div>
+    }
+
+    @if (CanManage)
+    {
+        <div class="card p-4 mb-4">
+            <h6 class="fw-bold mb-3">Send Workspace Invitation</h6>
+            <EditForm Model="_inviteModel" OnValidSubmit="HandleSendInvite" class="row g-3 align-items-end">
+                <DataAnnotationsValidator />
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold">Email Address</label>
+                    <InputText @bind-Value="_inviteModel.Email" class="form-control" placeholder="colleague@company.com" />
+                    <ValidationMessage For="@(() => _inviteModel.Email)" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Assign Role</label>
+                    <InputSelect @bind-Value="_inviteModel.RoleId" class="form-select">
+                        <option value="0">-- Select Role --</option>
+                        @foreach (var role in _roles)
+                        {
+                            <option value="@role.Id">@role.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => _inviteModel.RoleId)" />
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-primary w-100" disabled="@_isBusy">
+                        <i class="bi bi-send me-1"></i> Send Invite
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+
+        @if (_sentInvitations.Any())
+        {
+            <div class="card p-4 mb-4">
+                <h6 class="fw-bold mb-3">Pending Sent Invitations (@_sentInvitations.Count)</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Expires At</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var inv in _sentInvitations)
+                            {
+                                <tr>
+                                    <td>@inv.Email</td>
+                                    <td><span class="badge bg-secondary">@inv.RoleName</span></td>
+                                    <td class="small text-muted">@inv.ExpiresAt.ToString("MMM dd, yyyy")</td>
+                                    <td class="text-end">
+                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => HandleRevokeInvite(inv.Id)">Revoke</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+
+    <div class="card p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="fw-bold mb-0">Active Members (@_totalCount)</h6>
+            <div class="input-group" style="max-width: 280px;">
+                <input type="text" class="form-control form-control-sm" placeholder="Search name or email..."
+                       @bind="_searchTerm" @bind:event="oninput" />
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => LoadMembersAsync(1)">
+                    <i class="bi bi-search"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Member</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        @if (CanManage)
+                        {
+                            <th class="text-end">Actions</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var member in _members)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@member.FirstName @member.LastName</td>
+                            <td class="text-muted small">@member.Email</td>
+                            <td>
+                                @if (CanManage)
+                                {
+                                    <select class="form-select form-select-sm w-auto"
+                                            value="@member.RoleId"
+                                            @onchange="(e) => HandleRoleChange(member.MemberId, e)">
+                                        @foreach (var role in _roles)
+                                        {
+                                            <option value="@role.Id">@role.Name</option>
+                                        }
+                                    </select>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-info-subtle text-info">@member.RoleName</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="badge @(member.IsActive ? "bg-success" : "bg-secondary")">
+                                    @(member.IsActive ? "Active" : "Inactive")
+                                </span>
+                            </td>
+                            @if (CanManage)
+                            {
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-warning me-1"
+                                            title="Toggle Active Status"
+                                            @onclick="() => HandleToggleStatus(member.MemberId, !member.IsActive)">
+                                        <i class="bi @(member.IsActive ? "bi-pause-circle" : "bi-play-circle")"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            title="Remove Member"
+                                            @onclick="() => HandleRemoveMember(member.MemberId)">
+                                        <i class="bi bi-person-x"></i>
+                                    </button>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
 
 @code {
+    private List<MemberResponse> _members = new();
+    private List<RoleResponse> _roles = new();
+    private List<InvitationResponse> _sentInvitations = new();
+    private CreateInvitationDto _inviteModel = new();
+    private int _totalCount;
+    private string? _searchTerm;
+    private string? _alertMessage;
+    private bool _isError;
+    private bool _isBusy;
+    private long? _loadedTenantId;
 
+    private bool CanManage => WorkspaceState.CurrentTenant?.RoleName is "Owner" or "Admin";
+
+    protected override async Task OnInitializedAsync()
+    {
+        WorkspaceState.OnChange += OnWorkspaceChanged;
+        await InitializeDataAsync();
+    }
+
+    private async void OnWorkspaceChanged()
+    {
+        await InitializeDataAsync();
+        StateHasChanged();
+    }
+
+    private async Task InitializeDataAsync()
+    {
+        if (WorkspaceState.CurrentTenant is null || _loadedTenantId == WorkspaceState.CurrentTenant.Id)
+            return;
+
+        _loadedTenantId = WorkspaceState.CurrentTenant.Id;
+        var rolesRes = await RoleService.GetRolesAsync(_loadedTenantId.Value);
+        if (rolesRes.Success && rolesRes.Data is not null) _roles = rolesRes.Data.ToList();
+
+        await LoadInvitationsAsync();
+        await LoadMembersAsync(1);
+    }
+
+    private async Task LoadInvitationsAsync()
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        var res = await InvitationService.GetTenantInvitationsAsync(WorkspaceState.CurrentTenant.Id);
+        if (res.Success && res.Data is not null) _sentInvitations = res.Data.ToList();
+    }
+
+    private async Task LoadMembersAsync(int page)
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        var res = await MemberService.GetMembersAsync(WorkspaceState.CurrentTenant.Id, page, 20, _searchTerm);
+        if (res.Success && res.Data is not null)
+        {
+            _members = res.Data.Items.ToList();
+            _totalCount = res.Data.TotalCount;
+        }
+    }
+
+    private async Task HandleSendInvite()
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        _isBusy = true;
+
+        var res = await InvitationService.SendInvitationAsync(WorkspaceState.CurrentTenant.Id, _inviteModel);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+
+        if (res.Success)
+        {
+            _inviteModel = new();
+            await LoadInvitationsAsync();
+        }
+
+        _isBusy = false;
+    }
+
+    private async Task HandleRevokeInvite(long invitationId)
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        var res = await InvitationService.RevokeInvitationAsync(WorkspaceState.CurrentTenant.Id, invitationId);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+        await LoadInvitationsAsync();
+    }
+
+    private async Task HandleRoleChange(long memberId, ChangeEventArgs e)
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        if (long.TryParse(e.Value?.ToString(), out var newRoleId))
+        {
+            var res = await MemberService.UpdateMemberRoleAsync(WorkspaceState.CurrentTenant.Id, memberId, newRoleId);
+            _isError = !res.Success;
+            _alertMessage = res.Message;
+            await LoadMembersAsync(1);
+        }
+    }
+
+    private async Task HandleToggleStatus(long memberId, bool isActive)
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        var res = await MemberService.UpdateMemberStatusAsync(WorkspaceState.CurrentTenant.Id, memberId, isActive);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+        await LoadMembersAsync(1);
+    }
+
+    private async Task HandleRemoveMember(long memberId)
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        var res = await MemberService.RemoveMemberAsync(WorkspaceState.CurrentTenant.Id, memberId);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+        await LoadMembersAsync(1);
+    }
+
+    public void Dispose() => WorkspaceState.OnChange -= OnWorkspaceChanged;
 }

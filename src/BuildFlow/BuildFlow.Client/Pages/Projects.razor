@@ -1,0 +1,276 @@
+@page "/projects"
+@attribute [Authorize]
+@implements IDisposable
+@inject WorkspaceState WorkspaceState
+@inject IProjectClientService ProjectService
+@inject IMemberClientService MemberService
+
+<PageTitle>Projects & Tasks - BuildFlow</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="fw-bold mb-0">Projects & Task Board</h4>
+</div>
+
+@if (WorkspaceState.CurrentTenant is null)
+{
+    <div class="alert alert-warning">Please select or create a workspace first.</div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(_alertMessage))
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success") py-2">@_alertMessage</div>
+    }
+
+    <div class="row g-4 mb-4">
+        <!-- Create Project -->
+        <div class="col-md-4">
+            <div class="card p-3">
+                <h6 class="fw-bold mb-3">New Project</h6>
+                <EditForm Model="_projectModel" OnValidSubmit="HandleCreateProject">
+                    <DataAnnotationsValidator />
+                    <div class="row g-2 mb-2">
+                        <div class="col-8">
+                            <InputText @bind-Value="_projectModel.Name" class="form-control form-control-sm" placeholder="Project Name" />
+                        </div>
+                        <div class="col-4">
+                            <InputText @bind-Value="_projectModel.Code" class="form-control form-control-sm text-uppercase" placeholder="Code (BF)" />
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <InputText @bind-Value="_projectModel.Description" class="form-control form-control-sm" placeholder="Short description..." />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-plus-circle me-1"></i> Create Project
+                    </button>
+                </EditForm>
+            </div>
+        </div>
+
+        <!-- Project Selector Cards -->
+        <div class="col-md-8">
+            <div class="card p-3">
+                <h6 class="fw-bold mb-3">Workspace Projects (@_projects.Count)</h6>
+                @if (!_projects.Any())
+                {
+                    <p class="text-muted small mb-0">No projects yet. Create one to start tracking tasks.</p>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var proj in _projects)
+                        {
+                            var isSelected = _selectedProject?.Id == proj.Id;
+                            <button class="btn @(isSelected ? "btn-primary" : "btn-outline-secondary") text-start"
+                                    @onclick="() => SelectProjectAsync(proj)">
+                                <span class="badge bg-dark me-1">@proj.Code</span> @proj.Name
+                                <span class="badge bg-light text-dark ms-2">@proj.CompletedTaskCount/@proj.TaskCount</span>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (_selectedProject is not null)
+    {
+        <div class="card p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h5 class="fw-bold mb-0">[@_selectedProject.Code] @_selectedProject.Name</h5>
+                    <small class="text-muted">@_selectedProject.Description</small>
+                </div>
+            </div>
+
+            <!-- Quick Add Task -->
+            <EditForm Model="_taskModel" OnValidSubmit="HandleCreateTask" class="row g-2 mb-4 pb-3 border-bottom">
+                <DataAnnotationsValidator />
+                <div class="col-md-4">
+                    <InputText @bind-Value="_taskModel.Title" class="form-control form-control-sm" placeholder="New task title..." />
+                </div>
+                <div class="col-md-2">
+                    <InputSelect @bind-Value="_taskModel.Priority" class="form-select form-select-sm">
+                        <option value="Low">Low Priority</option>
+                        <option value="Medium">Medium Priority</option>
+                        <option value="High">High Priority</option>
+                        <option value="Urgent">Urgent</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-3">
+                    <InputSelect @bind-Value="_taskModel.AssigneeMemberId" class="form-select form-select-sm">
+                        <option value="">-- Unassigned --</option>
+                        @foreach (var m in _members)
+                        {
+                            <option value="@m.MemberId">@m.FirstName @m.LastName</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-success btn-sm w-100">
+                        <i class="bi bi-plus-lg me-1"></i> Add Task
+                    </button>
+                </div>
+            </EditForm>
+
+            <!-- Kanban Columns -->
+            <div class="row g-3">
+                @foreach (var status in new[] { "Todo", "InProgress", "Review", "Done" })
+                {
+                    var columnTasks = _tasks.Where(t => t.Status == status).ToList();
+                    <div class="col-md-3">
+                        <div class="kanban-col">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="fw-bold small text-uppercase">@status</span>
+                                <span class="badge bg-secondary">@columnTasks.Count</span>
+                            </div>
+
+                            @foreach (var task in columnTasks)
+                            {
+                                <div class="card p-3 mb-2">
+                                    <div class="d-flex justify-content-between align-items-start mb-1">
+                                        <span class="badge @GetPriorityBadge(task.Priority) small">@task.Priority</span>
+                                        <button class="btn btn-link text-danger p-0" @onclick="() => HandleDeleteTask(task.Id)">
+                                            <i class="bi bi-x-lg small"></i>
+                                        </button>
+                                    </div>
+                                    <p class="fw-semibold small mb-2">@task.Title</p>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <small class="text-muted">
+                                            <i class="bi bi-person me-1"></i>@(task.AssigneeName ?? "Unassigned")
+                                        </small>
+                                        <select class="form-select form-select-sm w-auto py-0"
+                                                value="@task.Status"
+                                                @onchange="(e) => HandleStatusChange(task.Id, e.Value?.ToString())">
+                                            <option value="Todo">Todo</option>
+                                            <option value="InProgress">InProgress</option>
+                                            <option value="Review">Review</option>
+                                            <option value="Done">Done</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private List<ProjectResponse> _projects = new();
+    private List<WorkTaskResponse> _tasks = new();
+    private List<MemberResponse> _members = new();
+    private ProjectResponse? _selectedProject;
+    private CreateProjectDto _projectModel = new();
+    private CreateWorkTaskDto _taskModel = new();
+    private string? _alertMessage;
+    private bool _isError;
+    private long? _loadedTenantId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        WorkspaceState.OnChange += OnWorkspaceChanged;
+        await LoadTenantProjectsAsync();
+    }
+
+    private async void OnWorkspaceChanged()
+    {
+        await LoadTenantProjectsAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadTenantProjectsAsync()
+    {
+        if (WorkspaceState.CurrentTenant is null || _loadedTenantId == WorkspaceState.CurrentTenant.Id)
+            return;
+
+        _loadedTenantId = WorkspaceState.CurrentTenant.Id;
+        var projRes = await ProjectService.GetProjectsAsync(_loadedTenantId.Value);
+        if (projRes.Success && projRes.Data is not null)
+        {
+            _projects = projRes.Data.ToList();
+            _selectedProject = _projects.FirstOrDefault();
+            if (_selectedProject is not null)
+            {
+                await LoadTasksAsync(_selectedProject.Id);
+            }
+        }
+
+        var memRes = await MemberService.GetMembersAsync(_loadedTenantId.Value, 1, 100);
+        if (memRes.Success && memRes.Data is not null)
+        {
+            _members = memRes.Data.Items.ToList();
+        }
+    }
+
+    private async Task SelectProjectAsync(ProjectResponse project)
+    {
+        _selectedProject = project;
+        await LoadTasksAsync(project.Id);
+    }
+
+    private async Task LoadTasksAsync(long projectId)
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        var res = await ProjectService.GetTasksAsync(WorkspaceState.CurrentTenant.Id, projectId);
+        if (res.Success && res.Data is not null)
+        {
+            _tasks = res.Data.ToList();
+        }
+    }
+
+    private async Task HandleCreateProject()
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        var res = await ProjectService.CreateProjectAsync(WorkspaceState.CurrentTenant.Id, _projectModel);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+
+        if (res.Success)
+        {
+            _projectModel = new();
+            _loadedTenantId = null;
+            await LoadTenantProjectsAsync();
+        }
+    }
+
+    private async Task HandleCreateTask()
+    {
+        if (WorkspaceState.CurrentTenant is null || _selectedProject is null) return;
+        var res = await ProjectService.CreateTaskAsync(WorkspaceState.CurrentTenant.Id, _selectedProject.Id, _taskModel);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+
+        if (res.Success)
+        {
+            _taskModel = new();
+            await LoadTasksAsync(_selectedProject.Id);
+        }
+    }
+
+    private async Task HandleStatusChange(long taskId, string? newStatus)
+    {
+        if (WorkspaceState.CurrentTenant is null || _selectedProject is null || string.IsNullOrEmpty(newStatus)) return;
+        await ProjectService.UpdateTaskStatusAsync(WorkspaceState.CurrentTenant.Id, taskId, newStatus);
+        await LoadTasksAsync(_selectedProject.Id);
+    }
+
+    private async Task HandleDeleteTask(long taskId)
+    {
+        if (WorkspaceState.CurrentTenant is null || _selectedProject is null) return;
+        await ProjectService.DeleteTaskAsync(WorkspaceState.CurrentTenant.Id, taskId);
+        await LoadTasksAsync(_selectedProject.Id);
+    }
+
+    private static string GetPriorityBadge(string priority) => priority switch
+    {
+        "Urgent" => "bg-danger",
+        "High" => "bg-warning text-dark",
+        "Medium" => "bg-info text-dark",
+        _ => "bg-secondary"
+    };
+
+    public void Dispose() => WorkspaceState.OnChange -= OnWorkspaceChanged;
+}

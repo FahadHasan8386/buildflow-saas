@@ -1,0 +1,170 @@
+@page "/roles"
+@attribute [Authorize]
+@implements IDisposable
+@inject WorkspaceState WorkspaceState
+@inject IRoleClientService RoleService
+
+<PageTitle>Roles & Access - BuildFlow</PageTitle>
+
+<h4 class="fw-bold mb-4">Roles & Permissions</h4>
+
+@if (WorkspaceState.CurrentTenant is null)
+{
+    <div class="alert alert-warning">Please select or create a workspace first.</div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(_alertMessage))
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success") py-2">@_alertMessage</div>
+    }
+
+    <div class="row g-4">
+        @if (CanManage)
+        {
+            <div class="col-md-4">
+                <div class="card p-4">
+                    <h6 class="fw-bold mb-3">Create Custom Role</h6>
+                    <EditForm Model="_createModel" OnValidSubmit="HandleCreateRole">
+                        <DataAnnotationsValidator />
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Role Name</label>
+                            <InputText @bind-Value="_createModel.Name" class="form-control" placeholder="e.g. Project Manager" />
+                            <ValidationMessage For="@(() => _createModel.Name)" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Description</label>
+                            <InputTextArea @bind-Value="_createModel.Description" class="form-control" rows="3" placeholder="Role responsibilities..." />
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100" disabled="@_isBusy">
+                            <i class="bi bi-shield-plus me-1"></i> Create Role
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+        }
+
+        <div class="@(CanManage ? "col-md-8" : "col-12")">
+            <div class="card p-4">
+                <h6 class="fw-bold mb-3">Workspace Roles</h6>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Role Name</th>
+                                <th>Description</th>
+                                <th>Type</th>
+                                @if (CanManage)
+                                {
+                                    <th class="text-end">Actions</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var role in _roles)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@role.Name</td>
+                                    <td class="text-muted small">@(role.Description ?? "-")</td>
+                                    <td>
+                                        @if (role.IsSystemRole)
+                                        {
+                                            <span class="badge bg-secondary">System Default</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-primary-subtle text-primary">Custom</span>
+                                        }
+                                    </td>
+                                    @if (CanManage)
+                                    {
+                                        <td class="text-end">
+                                            @if (!role.IsSystemRole)
+                                            {
+                                                <button class="btn btn-sm btn-outline-danger" @onclick="() => HandleDeleteRole(role.Id)">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">Locked</span>
+                                            }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<RoleResponse> _roles = new();
+    private RoleDto _createModel = new();
+    private string? _alertMessage;
+    private bool _isError;
+    private bool _isBusy;
+    private long? _loadedTenantId;
+
+    private bool CanManage => WorkspaceState.CurrentTenant?.RoleName is "Owner" or "Admin";
+
+    protected override async Task OnInitializedAsync()
+    {
+        WorkspaceState.OnChange += OnWorkspaceChanged;
+        await LoadRolesAsync();
+    }
+
+    private async void OnWorkspaceChanged()
+    {
+        await LoadRolesAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadRolesAsync()
+    {
+        if (WorkspaceState.CurrentTenant is null || _loadedTenantId == WorkspaceState.CurrentTenant.Id)
+            return;
+
+        _loadedTenantId = WorkspaceState.CurrentTenant.Id;
+        var res = await RoleService.GetRolesAsync(_loadedTenantId.Value);
+        if (res.Success && res.Data is not null) _roles = res.Data.ToList();
+    }
+
+    private async Task HandleCreateRole()
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        _isBusy = true;
+
+        var res = await RoleService.CreateCustomRoleAsync(WorkspaceState.CurrentTenant.Id, _createModel);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+
+        if (res.Success)
+        {
+            _createModel = new();
+            _loadedTenantId = null;
+            await LoadRolesAsync();
+        }
+
+        _isBusy = false;
+    }
+
+    private async Task HandleDeleteRole(long roleId)
+    {
+        if (WorkspaceState.CurrentTenant is null) return;
+        var res = await RoleService.DeleteCustomRoleAsync(WorkspaceState.CurrentTenant.Id, roleId);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+
+        if (res.Success)
+        {
+            _loadedTenantId = null;
+            await LoadRolesAsync();
+        }
+    }
+
+    public void Dispose() => WorkspaceState.OnChange -= OnWorkspaceChanged;
+}

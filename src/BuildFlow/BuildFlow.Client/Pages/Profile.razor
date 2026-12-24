@@ -1,0 +1,175 @@
+@page "/profile"
+@attribute [Authorize]
+@inject IUserClientService UserService
+@inject IAuthClientService AuthService
+
+<PageTitle>Profile & Security - BuildFlow</PageTitle>
+
+<h4 class="fw-bold mb-4">Profile & Session Security</h4>
+
+@if (!string.IsNullOrEmpty(_alertMessage))
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success") py-2">@_alertMessage</div>
+}
+
+<div class="row g-4 mb-4">
+    <!-- Edit Profile -->
+    <div class="col-md-6">
+        <div class="card p-4">
+            <h6 class="fw-bold mb-3">Personal Information</h6>
+            <EditForm Model="_profileModel" OnValidSubmit="HandleUpdateProfile">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Email</label>
+                    <input type="text" class="form-control bg-light" value="@_email" disabled />
+                </div>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label small fw-semibold">First Name</label>
+                        <InputText @bind-Value="_profileModel.FirstName" class="form-control" />
+                        <ValidationMessage For="@(() => _profileModel.FirstName)" />
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label small fw-semibold">Last Name</label>
+                        <InputText @bind-Value="_profileModel.LastName" class="form-control" />
+                        <ValidationMessage For="@(() => _profileModel.LastName)" />
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </EditForm>
+        </div>
+    </div>
+
+    <!-- Change Password -->
+    <div class="col-md-6">
+        <div class="card p-4">
+            <h6 class="fw-bold mb-3">Change Password</h6>
+            <EditForm Model="_passwordModel" OnValidSubmit="HandleChangePassword">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Current Password</label>
+                    <InputText @bind-Value="_passwordModel.CurrentPassword" type="password" class="form-control" />
+                    <ValidationMessage For="@(() => _passwordModel.CurrentPassword)" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">New Password</label>
+                    <InputText @bind-Value="_passwordModel.NewPassword" type="password" class="form-control" />
+                    <ValidationMessage For="@(() => _passwordModel.NewPassword)" />
+                </div>
+                <button type="submit" class="btn btn-warning">Update Password</button>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+<!-- Active Sessions -->
+<div class="card p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h6 class="fw-bold mb-0">Active Login Sessions</h6>
+            <small class="text-muted">Revoking a session immediately blocks its access token.</small>
+        </div>
+        <button class="btn btn-sm btn-outline-danger" @onclick="HandleRevokeOthers">
+            Logout All Other Devices
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>Device / Browser</th>
+                    <th>IP Address</th>
+                    <th>Started</th>
+                    <th>Expires</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var session in _sessions)
+                {
+                    <tr>
+                        <td class="small">
+                            @session.DeviceInfo
+                            @if (session.IsCurrent)
+                            {
+                                <span class="badge bg-success ms-1">Current Session</span>
+                            }
+                        </td>
+                        <td class="small text-muted">@session.IpAddress</td>
+                        <td class="small">@session.CreatedAt.ToString("MMM dd, HH:mm")</td>
+                        <td class="small">@session.ExpiresAt.ToString("MMM dd, yyyy")</td>
+                        <td class="text-end">
+                            @if (!session.IsCurrent)
+                            {
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => HandleRevokeSession(session.Id)">
+                                    Revoke
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private UpdateProfileDto _profileModel = new();
+    private ChangePasswordDto _passwordModel = new();
+    private List<AuthSessionResponse> _sessions = new();
+    private string _email = string.Empty;
+    private string? _alertMessage;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var profileRes = await UserService.GetProfileAsync();
+        if (profileRes.Success && profileRes.Data is not null)
+        {
+            _email = profileRes.Data.Email;
+            _profileModel.FirstName = profileRes.Data.FirstName;
+            _profileModel.LastName = profileRes.Data.LastName;
+            _profileModel.ProfileImageUrl = profileRes.Data.ProfileImageUrl;
+        }
+
+        await LoadSessionsAsync();
+    }
+
+    private async Task LoadSessionsAsync()
+    {
+        var res = await AuthService.GetActiveSessionsAsync();
+        if (res.Success && res.Data is not null) _sessions = res.Data.ToList();
+    }
+
+    private async Task HandleUpdateProfile()
+    {
+        var res = await UserService.UpdateProfileAsync(_profileModel);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+    }
+
+    private async Task HandleChangePassword()
+    {
+        var res = await UserService.ChangePasswordAsync(_passwordModel);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+        if (res.Success) _passwordModel = new();
+    }
+
+    private async Task HandleRevokeSession(long sessionId)
+    {
+        var res = await AuthService.RevokeSessionAsync(sessionId);
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+        await LoadSessionsAsync();
+    }
+
+    private async Task HandleRevokeOthers()
+    {
+        var res = await AuthService.RevokeOtherSessionsAsync();
+        _isError = !res.Success;
+        _alertMessage = res.Message;
+        await LoadSessionsAsync();
+    }
+}

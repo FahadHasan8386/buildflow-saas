@@ -15,7 +15,7 @@ namespace BuildFlow.Shared.Requests
         [Required(ErrorMessage = "Last name is required")]
         public string LastName { get; set; } = string.Empty;
         [EmailAddress(ErrorMessage = "Invalid email address")]
-        public string Email { get; set; }
+        public string? ProfileImageUrl { get; set; }
     }
 }
 
